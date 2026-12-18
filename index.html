@@ -126,6 +126,16 @@ button.danger{background:#e8402a;color:#fff}
 .aur{animation:aur 9s ease-in-out infinite alternate;transform-origin:600px 120px}@keyframes aur{from{transform:skewX(-4deg) translateX(-30px);opacity:.65}to{transform:skewX(5deg) translateX(30px);opacity:.95}}
 @media (prefers-reduced-motion:reduce){.glow,.aur{animation:none}}
 .pick button.done,.pick button:disabled{filter:grayscale(1);opacity:.4;cursor:default}.pick button:disabled:hover{background:var(--plum2)}
+
+/* ігрові екрани: панелі ліворуч, будинок праворуч видно */
+.host.game .center.low{top:70px;left:clamp(12px,2vw,32px);right:auto;width:min(58vw,880px);place-items:center start}
+.host.game .center.low .card{background:rgba(52,27,61,.86);backdrop-filter:blur(6px);padding:clamp(16px,2vw,28px)}
+.host.game .center.gguess,.host.game .center.gclock{left:clamp(12px,2vw,32px);right:auto;width:min(58vw,880px)}
+.host.game .bottom{left:clamp(12px,2vw,32px);right:auto;bottom:clamp(12px,2vw,28px);width:min(58vw,880px);border-radius:24px;background:rgba(52,27,61,.88);backdrop-filter:blur(6px)}
+.host.game .clock{font-size:clamp(56px,7vw,110px);padding:14px 32px}
+.host.game .duo h2{font-size:clamp(24px,2.8vw,40px)}
+.host.game .pick{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+@media (max-width:900px){.host.game .center.low,.host.game .bottom,.host.game .center.gguess,.host.game .center.gclock{width:auto;right:12px}}
 </style>
 </head>
 <body>
@@ -2774,7 +2784,7 @@ function paintOffice(el,t,workers){
   t=Math.max(0,Math.min(1,t));const SK=SCENE===3?SKY3:SKY;let i=1;while(t>SK[i][0])i++;const a=SK[i-1],b=SK[i],u=(t-a[0])/(b[0]-a[0]);
   el.style.background=`linear-gradient(${mixc(a[1],b[1],u)},${mixc(a[2],b[2],u)} 80%)`;
   el.querySelector('.sun').setAttribute('transform',SCENE===3?'translate(930 80) scale(.7)':`translate(${790+t*60} ${140+t*t*330})`);
-  el.querySelector('.stars').setAttribute('opacity',SCENE===3?1:Math.max(0,(t-.75)*4));el.querySelector('svg').setAttribute('viewBox',MODE==='home'?'-250 0 1200 560':'0 0 1200 560');
+  el.querySelector('.stars').setAttribute('opacity',SCENE===3?1:Math.max(0,(t-.75)*4));el.querySelector('svg').setAttribute('viewBox',MODE==='home'||(MODE==='host'&&H&&H.phase!=='lobby')?'-250 0 1200 560':'0 0 1200 560');
   el.querySelector('.dusk').setAttribute('opacity',(t*.4).toFixed(3));
   const lit=Math.round((1-t)*34)+workers;const on=new Set(LIT.slice(0,Math.max(workers,lit)));if(workers>0)on.add(20);
   el.querySelectorAll('.win').forEach(w=>w.setAttribute('fill',on.has(+w.dataset.i)?'#ffd23f':'#3b2148'));
@@ -2810,7 +2820,7 @@ function publicState(){
     kicked:H.kicked,asker:H.asker,answerer:H.answerer,first:H.first,
     left:(H.deadline||H.paused)?left():0,paused:H.paused,
     guess:H.guess?{pid:H.guess.pid,text:H.guess.text,ok:H.guess.ok}:null,
-    voted:Object.keys(H.votes),vres:H.vres,
+    voted:Object.keys(H.votes),vres:H.vres,cands:H.cands||null,voteNo:H.voteNo||0,
     spiesTotal:inGame().filter(p=>p.spy).length,spiesLeft:spiesAlive().length,winner:H.winner,reason:H.reason};
   if(H.phase==='final'){st.place=H.place;st.spies=inGame().filter(p=>p.spy).map(p=>p.pid)}
   return st;
@@ -2845,7 +2855,7 @@ function hostMsg(topic,m){
     if(H.phase==='lobby')beep('tick');change();return;
   }
   if(!p||p.wait||p.out)return;
-  if(m.t==='vote'&&H.phase==='vote'){const tg=P_(m.target);if(tg&&!tg.out&&!tg.wait&&tg.pid!==p.pid){H.votes[p.pid]=tg.pid;
+  if(m.t==='vote'&&H.phase==='vote'){const tg=P_(m.target);if(tg&&!tg.out&&!tg.wait&&tg.pid!==p.pid&&(!H.cands||H.cands.includes(tg.pid))){H.votes[p.pid]=tg.pid;
       if(Object.keys(H.votes).length>=alive().length&&left()>3000)setTimer(3000);change()}return}
   if(m.t==='guess'&&p.spy&&!H.guess&&['roles','ask','discuss'].includes(H.phase)){
     const text=String(m.text||'').trim().slice(0,80);if(!text)return;
@@ -2885,15 +2895,15 @@ function answerDone(){
   H.asker=H.answerer;H.answerer=null;change();
 }
 function toDiscuss(){H.phase='discuss';H.asker=null;H.answerer=null;setTimer(DISCUSS);beep('bell');change()}
-function toVote(){H.phase='vote';H.votes={};setTimer(VOTE);beep('bell');change()}
+function toVote(cands){H.cands=cands||null;H.voteNo=(H.voteNo||0)+1;H.phase='vote';H.votes={};setTimer(VOTE);beep('bell');change()}
 function countVotes(){
-  const c={};for(const [v,t] of Object.entries(H.votes)){const pv=P_(v),pt=P_(t);if(pv&&!pv.out&&pt&&!pt.out)c[t]=(c[t]||0)+1}
+  const c={};for(const [v,t] of Object.entries(H.votes)){const pv=P_(v),pt=P_(t);if(pv&&!pv.out&&pt&&!pt.out&&(!H.cands||H.cands.includes(t)))c[t]=(c[t]||0)+1}
   const arr=Object.entries(c).sort((a,b)=>b[1]-a[1]);
   let res;
   if(!arr.length)res={target:null,why:'none'};
-  else if(arr.length>1&&arr[0][1]===arr[1][1])res={target:null,why:'tie',n:arr[0][1]};
+  else if(arr.length>1&&arr[0][1]===arr[1][1])res={target:null,why:'tie',n:arr[0][1],tied:arr.filter(x=>x[1]===arr[0][1]).map(x=>x[0])};
   else{const p=P_(arr[0][0]);p.out=true;res={target:p.pid,n:arr[0][1],spy:!!p.spy}}
-  res.total=Object.keys(H.votes).length;H.vres=res;H.phase='vres';H.deadline=0;beep(res.spy?'win':'end');
+  res.total=Object.keys(H.votes).length;H.cands=null;H.vres=res;H.phase='vres';H.deadline=0;beep(res.spy?'win':'end');
   if(!checkWin())change();
 }
 function checkWin(){
@@ -2973,6 +2983,7 @@ const HOST_ACT={
   next(){answerDone()},
   discuss(){toDiscuss()},
   vote(){toVote()},
+  revote(){if(H.phase==='vres'&&H.vres?.why==='tie')toVote(H.vres.tied)},
   count(){countVotes()},
   pause(){if(H.paused){H.deadline=Date.now()+H.pausedLeft;H.paused=false}else if(H.deadline){H.pausedLeft=left();H.paused=true}change()},
   yes(){guessVerdict(true)},no(){guessVerdict(false)},
@@ -3059,9 +3070,9 @@ function hostScreen(){
     }else{
       const tot=H.askSec*1000;
       body=`<div class="center low"><div class="card"><div class="duo">
-        <div>${avatar(a,170)}<h2>${esc(a?.name)}</h2><p class="sub">ставить запитання</p></div>
+        <div>${avatar(a,120)}<h2>${esc(a?.name)}</h2><p class="sub">ставить запитання</p></div>
         <div><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#fff" opacity=".12"/><circle cx="50" cy="50" r="45" fill="none" stroke="#ffd23f" stroke-width="8" stroke-dasharray="283" data-arc="${tot}" stroke-dashoffset="0"/></svg><b data-left>${fmt(left())}</b></div><div style="font-size:56px;margin-top:6px">→</div></div>
-        <div>${avatar(b,170)}<h2>${esc(b?.name)}</h2><p class="sub">відповідає</p></div></div>
+        <div>${avatar(b,120)}<h2>${esc(b?.name)}</h2><p class="sub">відповідає</p></div></div>
         <div class="row" style="justify-content:space-between;margin-top:24px">
           <div><span class="lab">Приклади запитань</span><div class="hints">${shuffleStable(ASK,H.round+H.asker+H.answerer).slice(0,3).map(q=>`<span>${esc(q)}</span>`).join('')}</div></div>
           <div style="text-align:center"><button data-h="next">${H.answerer===H.first?'Завершити коло':'Далі питає '+esc(b?.name)}</button><p style="font-size:14px;margin-top:6px">${H.paused?'Таймер на паузі':`або саме через <span data-sec>${Math.ceil(left()/1000)}</span> с`}</p></div>
@@ -3069,8 +3080,8 @@ function hostScreen(){
     }
   }else if(ph==='discuss'||ph==='vote'){
     const vt=ph==='vote';
-    body=`<div class="center" style="bottom:${vt?230:170}px;place-items:center end"><div class="clock" data-left>${fmt(left())}</div></div>
-      <div class="bottom"><div style="flex:1"><h2>${vt?'Голосуємо зі своїх пристроїв':'Хто ще на роботі?'}</h2>
+    body=`<div class="center gclock" style="bottom:${vt?(H.cands?300:250):190}px;place-items:end start"><div class="clock" data-left>${fmt(left())}</div></div>
+      <div class="bottom"><div style="flex:1"><h2>${vt?(H.cands?'Переголосування':'Голосуємо зі своїх пристроїв'):'Хто ще на роботі?'}</h2>${vt&&H.cands?`<p class="sub">Лише між: ${H.cands.map(id=>esc(P_(id)?.name)).join(', ')}</p>`:''}
         ${vt?`<div class="row" style="gap:8px;margin-top:10px">${alive().map(p=>avatar(p,40,H.votes[p.pid]?'':'out').replace('</span>',H.votes[p.pid]?'<span class="tick">✓</span></span>':'</span>')).join('')}</div>`:'<p class="sub">Обговорюємо. Голосування відкриється саме.</p>'}</div>
         ${vt?`<div style="text-align:right"><b style="font-size:20px">${Object.keys(H.votes).length} із ${alive().length}</b><br>проголосували<br><button class="mini" data-h="count" style="margin-top:8px">Підрахувати зараз</button></div>`:'<button data-h="vote">Голосувати зараз</button>'}</div>`;
   }else if(ph==='vres'){
@@ -3078,12 +3089,11 @@ function hostScreen(){
     body=`<div class="center low"><div class="card" style="max-width:900px;text-align:center;display:grid;gap:18px;justify-items:center">
       ${p?`${avatar(p,150)}<h2 style="font-size:clamp(32px,4vw,54px)">${esc(p.name)} ${p.spy?'ще на роботі!':'насправді відпочиває'}</h2>
         <p class="sub" style="font-size:20px">${p.spy?vb(p,'Знайшли «шпигуна»! Він вибуває.','Знайшли «шпигунку»! Вона вибуває.'):vb(p,'Це був не «шпигун», але він вибуває.','Це була не «шпигунка», але вона вибуває.')} Голосів: ${r.n}.</p>`
-       :`<h2 style="font-size:clamp(32px,4vw,54px)">${r.why==='tie'?'Голоси розділилися порівну':'Ніхто не проголосував'}</h2><p class="sub" style="font-size:20px">Цього разу ніхто не вибуває.</p>`}
-      <p>Ще на роботі: <b>${spiesAlive().length}</b></p>
-      <button data-h="round" style="font-size:20px">Наступне коло</button></div></div>`;
+       :r.why==='tie'?`<h2 style="font-size:clamp(30px,3.6vw,48px)">Голоси порівну</h2><div class="row" style="justify-content:center;gap:14px">${r.tied.map(id=>{const q=P_(id);return `<span style="display:grid;justify-items:center;gap:6px">${avatar(q,84)}<b>${esc(q?.name)}</b></span>`}).join('')}</div><p class="sub" style="font-size:20px">По ${r.n} ${r.n===1?'голосу':'голоси'}. Переголосовуємо лише між ними, доки хтось не вибуде.</p>`:`<h2 style="font-size:clamp(32px,4vw,54px)">Ніхто не проголосував</h2><p class="sub" style="font-size:20px">Цього разу ніхто не вибуває.</p>`}
+      ${r.why==='tie'?'<button data-h="revote" style="font-size:20px">Переголосувати</button>':`<p>Ще на роботі: <b>${spiesAlive().length}</b></p><button data-h="round" style="font-size:20px">Наступне коло</button>`}</div></div>`;
   }else if(ph==='guess'||ph==='gres'){
     const p=P_(H.guess?.pid);
-    body=`<div class="center" style="bottom:150px"><div class="row" style="gap:30px;justify-content:center;width:100%;max-width:1100px">
+    body=`<div class="center gguess" style="bottom:170px"><div class="row" style="gap:30px;justify-content:flex-start;width:100%;max-width:1100px">
         <div style="text-align:center">${avatar(p,180)}<h2 style="font-size:40px;margin-top:10px;color:#fff;text-shadow:0 2px 10px #341b3d">${esc(p?.name)}</h2></div>
         <div style="flex:1;min-width:300px"><p style="font-weight:700;margin-bottom:10px;color:#fff;text-shadow:0 1px 6px #341b3d">${esc(p?.name)} каже, що знає, де ми</p><div class="bubble">«${esc(H.guess?.text)}»</div></div></div></div>
       <div class="bottom">${ph==='guess'?`<div><h2>Чи ${vb(p,'вгадав','вгадала')}?</h2><p class="sub">Таймер на паузі. Звірте з панеллю ведучого на телефоні.</p></div>
@@ -3111,7 +3121,7 @@ function hostScreen(){
   if(hostUI.people)overlay=`<div class="center" style="z-index:9;inset:0;background:rgba(30,15,40,.7)"><div class="card" style="max-width:980px"><div class="row" style="justify-content:space-between;margin-bottom:16px"><h2>Прибрати гравця</h2><button class="alt" data-h="closePeople">Готово</button></div>
     <p class="sub" style="margin-bottom:14px">Натисніть «Прибрати», а потім ще раз, щоб підтвердити. Прибраний гравець не зможе сам повернутися в гру.</p>
     <div class="pick2">${H.players.map(p=>`<div style="display:grid;justify-items:center;gap:6px;background:var(--plum2);border-radius:16px;padding:12px 6px">${avatar(p,56,p.out?'out':'')}<b style="font-size:15px">${esc(p.name)}</b><button class="mini ${hostUI.sure===p.pid?'danger':'wh'}" data-h="remove" data-v="${p.pid}">${hostUI.sure===p.pid?'Точно прибрати?':'Прибрати'}</button></div>`).join('')||'<p>Поки нікого немає.</p>'}</div></div></div>`;
-  return `<div class="host"><div class="bg" id="office"></div><div class="snow"></div><div class="snow b"></div>${hud()}${body}${overlay}</div>`+`<!--${t}-->`;
+  return `<div class="host ${ph!=='lobby'?'game':''}"><div class="bg" id="office"></div><div class="snow"></div><div class="snow b"></div>${hud()}${body}${overlay}</div>`+`<!--${t}-->`;
 }
 
 /* =========================================================
@@ -3125,6 +3135,7 @@ function clientMsg(topic,m){
     if(prevGame!==m.gameNo){G.hidden=true;G.guessing=false}
     if(prevPhase!==m.phase&&m.phase!=='ask')G.guessing=false;
     if(prevPhase&&prevPhase!==m.phase&&m.phase!=='roles')G.hidden=true;
+    if((m.voteNo||0)!==G.voteNo){G.voteNo=m.voteNo||0;G.myVote=null}
     if(m.phase==='roles'&&prevPhase!=='roles')G.hidden=false;
     maybeJoin();render();
   }else if(topic===G.code+'/p/'+G.me?.pid&&m.t==='p'){if(m.q<=G.lastPQ)return;G.lastPQ=m.q;G.priv=m;render()}
@@ -3251,12 +3262,12 @@ function playerScreen(){
   }else if(st.phase==='discuss'){
     mid=`<div class="timer" data-cl></div><h2>Хто ще на роботі?</h2><p class="note">Обговорюємо. Голосування відкриється саме.</p>`;
   }else if(st.phase==='vote'){
-    const opts=st.players.filter(p=>!p.out&&!p.wait&&p.pid!==me.pid);
-    mid=`<div class="timer" data-cl></div><h2>Хто ще на роботі?</h2><div class="vgrid">${opts.map(p=>`<button data-p="vote" data-v="${p.pid}" aria-pressed="${G.myVote===p.pid}">${avatar(p,48)}<span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span></button>`).join('')}</div>
+    const opts=st.players.filter(p=>!p.out&&!p.wait&&p.pid!==me.pid&&(!st.cands||st.cands.includes(p.pid)));
+    mid=`<div class="timer" data-cl></div><h2>${st.cands?'Переголосування':'Хто ще на роботі?'}</h2>${st.cands?'<p class="note">Обирай лише з тих, у кого порівну голосів.</p>':''}<div class="vgrid">${opts.map(p=>`<button data-p="vote" data-v="${p.pid}" aria-pressed="${G.myVote===p.pid}">${avatar(p,48)}<span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span></button>`).join('')}</div>
       <p class="note">${G.myVote?`Твій голос: <b>${esc(nameOf(G.myVote)?.name)}</b>${st.voted.includes(me.pid)?' ✓':' (надсилаємо…)'} До кінця таймера можна змінити.`:'Натисни на того, кого підозрюєш.'}</p>`;
   }else if(st.phase==='vres'){
     const r=st.vres,p=r&&nameOf(r.target);
-    mid=p?`<div style="display:grid;justify-items:center">${avatar(p,110)}</div><h2>${p.pid===me.pid?'Тебе обрали, ти вибуваєш':esc(p.name)+' вибуває'}</h2><p class="note" style="font-size:18px">${r.spy?'Це був «шпигун»!':'Це був не «шпигун».'}</p>`:`<h2>${r?.why==='tie'?'Голоси порівну':'Ніхто не проголосував'}</h2><p class="note">Ніхто не вибуває.</p>`;
+    mid=p?`<div style="display:grid;justify-items:center">${avatar(p,110)}</div><h2>${p.pid===me.pid?'Тебе обрали, ти вибуваєш':esc(p.name)+' вибуває'}</h2><p class="note" style="font-size:18px">${r.spy?'Це був «шпигун»!':'Це був не «шпигун».'}</p>`:(r?.why==='tie'?`<h2>Голоси порівну</h2><div class="row" style="justify-content:center;gap:8px">${(r.tied||[]).map(id=>avatar(nameOf(id),56)).join('')}</div><p class="note">Зараз буде переголосування між ними.</p>`:`<h2>Ніхто не проголосував</h2><p class="note">Ніхто не вибуває.</p>`);
   }
   return `<div class="ph">${head}<div class="grow" style="max-height:30px"></div>${mid}<div class="grow"></div>${guessBtn}${showBtn}</div>`;
 }
